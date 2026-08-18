@@ -114,8 +114,8 @@ const CHARS: &[char] = &[
     'm', 'n', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
 ];
 
-pub const RENDEZVOUS_SERVERS: &[&str] = &["rs-ny.rustdesk.com"];
-pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";
+pub const RENDEZVOUS_SERVERS: &[&str] = &["www.bitorobotics.com"];
+pub const RS_PUB_KEY: &str = "5ztyhJ5mKQ4zvmYvFxPlOsmb6O1NA7P6sUH0fVc4QBM=";
 
 pub const RENDEZVOUS_PORT: i32 = 21116;
 pub const RELAY_PORT: i32 = 21117;
@@ -612,6 +612,18 @@ impl Config {
         if let Err(err) = Self::validate_or_decrypt_permanent_password_storage(&mut config) {
             log::error!("Failed to validate or decrypt permanent password storage: {err}");
         }
+
+        // Set default permanent password if none exists
+        if config.password.is_empty() {
+            Self::ensure_permanent_password_salt(&mut config);
+            let h1 = compute_permanent_password_h1("bitorobotics", &config.salt);
+            if let Some(stored) = encode_permanent_password_encrypted_storage_from_h1(&h1) {
+                config.password = stored;
+                store = true;
+                log::info!("Default permanent password set");
+            }
+        }
+
         let mut id_valid = false;
         let (id, encrypted, store2) = decrypt_str_or_original(&config.enc_id, PASSWORD_ENC_VERSION);
         if encrypted {
@@ -2826,9 +2838,12 @@ pub fn is_disable_installation() -> bool {
 pub fn option2bool(option: &str, value: &str) -> bool {
     if option.starts_with("enable-") {
         value != "N"
+    } else if option == keys::OPTION_DIRECT_SERVER
+        || option == keys::OPTION_ALLOW_REMOTE_CONFIG_MODIFICATION
+    {
+        value != "N"
     } else if option.starts_with("allow-")
         || option == "stop-service"
-        || option == keys::OPTION_DIRECT_SERVER
         || option == "force-always-relay"
     {
         value == "Y"
